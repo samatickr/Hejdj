@@ -1,1 +1,65 @@
 
+workflows:
+  samterminus:
+    name: SamTerminus iOS Build
+
+    max_build_duration: 30
+
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: 16.4
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen
+
+      - name: Generate project
+        script: |
+          cat > project.yml <<'EOF'
+          name: SamTerminus
+
+          options:
+            deploymentTarget:
+              iOS: "17.0"
+
+          targets:
+            SamTerminus:
+              type: application
+              platform: iOS
+              sources:
+                - path: SamTerminus
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.samatickr.samterminus
+                  PRODUCT_NAME: SamTerminus
+                  SWIFT_VERSION: "5.0"
+                  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+                  TARGETED_DEVICE_FAMILY: "1"
+          EOF
+
+          xcodegen generate
+
+      - name: Compile
+        script: |
+          xcodebuild \
+            -project SamTerminus.xcodeproj \
+            -scheme SamTerminus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        script: |
+          mkdir -p Payload
+
+          cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
+
+          zip -qr -0 SamTerminus.ipa Payload
+
+    artifacts:
+      - SamTerminus.ipa
+

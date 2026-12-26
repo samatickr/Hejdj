@@ -2,18 +2,49 @@
 workflows:
   samterminus:
     name: SamTerminus iOS Build
-
     max_build_duration: 30
-
     instance_type: mac_mini_m2
 
     environment:
       xcode: 16.4
 
     scripts:
+      - name: Prepare source files
+        script: |
+          mkdir -p SamTerminus
+
+          find . -maxdepth 2 -type f -name "*.swift" \
+            ! -path "./SamTerminus/*" \
+            ! -path "./.git/*" \
+            ! -path "./build/*" \
+            -exec cp {} SamTerminus/ \;
+
+          if [ ! -f SamTerminus/ContentView.swift ]; then
+            echo "ERROR: ContentView.swift not found!"
+            find . -name "*.swift" -not -path "./.git/*"
+            exit 1
+          fi
+
+          if [ ! -f SamTerminus/SamTerminusApp.swift ]; then
+            cat > SamTerminus/SamTerminusApp.swift <<'EOF'
+          import SwiftUI
+
+          @main
+          struct SamTerminusApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      ContentView()
+                  }
+              }
+          }
+          EOF
+          fi
+
       - name: Install XcodeGen
         script: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
 
       - name: Generate project
         script: |
@@ -49,17 +80,15 @@ workflows:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -jobs 4 \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build -quiet
 
       - name: Package IPA
         script: |
           mkdir -p Payload
-
           cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
-
           zip -qr -0 SamTerminus.ipa Payload
 
     artifacts:
       - SamTerminus.ipa
-

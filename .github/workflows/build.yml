@@ -1,0 +1,84 @@
+
+name: Build SamTerminus IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build iOS IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          xcodebuild -version
+
+      - name: Generate project
+        run: |
+          cat > project.yml <<'EOF'
+          name: SamTerminus
+
+          options:
+            bundleIdPrefix: com.samatickr
+            deploymentTarget:
+              iOS: "17.0"
+
+          targets:
+            SamTerminus:
+              type: application
+              platform: iOS
+              sources:
+                - path: SamTerminus
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.samatickr.samterminus
+                  PRODUCT_NAME: SamTerminus
+                  TARGETED_DEVICE_FAMILY: "1"
+                  SWIFT_VERSION: "5.0"
+                  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+
+      - name: Build application
+        run: |
+          xcodebuild \
+            -project SamTerminus.xcodeproj \
+            -scheme SamTerminus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
+          zip -r SamTerminus.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamTerminus-IPA
+          path: SamTerminus.ipa
+          if-no-files-found: error
+          retention-days: 7

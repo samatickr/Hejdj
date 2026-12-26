@@ -1,5 +1,5 @@
 
-name: Build SamTerminus IPA
+name: SamTerminus Build
 
 on:
   workflow_dispatch:
@@ -10,55 +10,43 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: samterminus-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build iOS IPA
     runs-on: macos-15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-      - name: Select Xcode
+      - name: Setup Xcode
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app
           xcodebuild -version
 
-      - name: Generate project
-        run: |
-          cat > project.yml <<'EOF'
-          name: SamTerminus
-
-          options:
-            bundleIdPrefix: com.samatickr
-            deploymentTarget:
-              iOS: "17.0"
-
-          targets:
-            SamTerminus:
-              type: application
-              platform: iOS
-              sources:
-                - path: SamTerminus
-              settings:
-                base:
-                  PRODUCT_BUNDLE_IDENTIFIER: com.samatickr.samterminus
-                  PRODUCT_NAME: SamTerminus
-                  TARGETED_DEVICE_FAMILY: "1"
-                  SWIFT_VERSION: "5.0"
-                  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-                  CODE_SIGNING_ALLOWED: NO
-          EOF
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: samterminus-${{ runner.os }}-${{ hashFiles('SamTerminus/**/*.swift', 'project.yml') }}
+          restore-keys: |
+            samterminus-${{ runner.os }}-
 
       - name: Install XcodeGen
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
 
-      - name: Generate Xcode project
-        run: |
-          xcodegen generate
+      - name: Generate project
+        run: xcodegen generate
 
-      - name: Build application
+      - name: Build IPA
         run: |
           xcodebuild \
             -project SamTerminus.xcodeproj \
@@ -66,6 +54,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -jobs 4 \
             CODE_SIGNING_ALLOWED=NO \
             build
 
@@ -73,12 +62,12 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
-          zip -r SamTerminus.ipa Payload
+          zip -qr SamTerminus.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: SamTerminus-IPA
           path: SamTerminus.ipa
-          if-no-files-found: error
+          compression-level: 0
           retention-days: 7

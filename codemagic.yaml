@@ -120,15 +120,8 @@ workflows:
 
       - name: Verify IPA
         script: |
-          unzip -l SamTerminus.ipa
+          unzip -t SamTerminus.ipa
           echo "SamTerminus IPA ready"
 
     artifacts:
       - SamTerminus.ipa
-
-    publishing:
-      email:
-        recipients: []
-        notify:
-          success: false
-          failure: false

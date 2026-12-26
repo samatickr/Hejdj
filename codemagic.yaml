@@ -1,7 +1,7 @@
 
 workflows:
   samterminus:
-    name: SamTerminus iOS Build
+    name: SamTerminus IPA Build
     max_build_duration: 30
     instance_type: mac_mini_m2
 
@@ -74,12 +74,11 @@ workflows:
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_CFBundleDisplayName: SamTerminus
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
-                  CODE_SIGNING_ALLOWED: NO
           EOF
 
           xcodegen generate
 
-      - name: Compile
+      - name: Compile iOS application
         script: |
           xcodebuild \
             -project SamTerminus.xcodeproj \
@@ -100,22 +99,36 @@ workflows:
           test -d "$APP"
           test -f "$APP/Info.plist"
 
-          /usr/libexec/PlistBuddy \
-            -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          echo "Application verified successfully"
 
-      - name: Package IPA
+      - name: Create standalone IPA
         script: |
+          rm -rf Payload SamTerminus.ipa
+
           mkdir -p Payload
 
-          cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
+          cp -R \
+            build/Build/Products/Release-iphoneos/SamTerminus.app \
+            Payload/
 
           zip -qr -0 SamTerminus.ipa Payload
 
-          test -f SamTerminus.ipa
+          test -s SamTerminus.ipa
 
-      - name: Upload IPA
+          echo "IPA created:"
+          ls -lh SamTerminus.ipa
+
+      - name: Verify IPA
         script: |
-          echo "SamTerminus IPA successfully packaged"
+          unzip -l SamTerminus.ipa
+          echo "SamTerminus IPA ready"
 
     artifacts:
       - SamTerminus.ipa
+
+    publishing:
+      email:
+        recipients: []
+        notify:
+          success: false
+          failure: false

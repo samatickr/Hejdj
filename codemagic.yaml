@@ -20,7 +20,7 @@ workflows:
             -exec cp {} SamTerminus/ \;
 
           if [ ! -f SamTerminus/ContentView.swift ]; then
-            echo "ERROR: ContentView.swift not found!"
+            echo "ERROR: ContentView.swift not found"
             find . -name "*.swift" -not -path "./.git/*"
             exit 1
           fi
@@ -55,6 +55,11 @@ workflows:
             deploymentTarget:
               iOS: "17.0"
 
+          settings:
+            base:
+              SWIFT_VERSION: "5.0"
+              IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+
           targets:
             SamTerminus:
               type: application
@@ -65,9 +70,11 @@ workflows:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.samatickr.samterminus
                   PRODUCT_NAME: SamTerminus
-                  SWIFT_VERSION: "5.0"
-                  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
                   TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_CFBundleDisplayName: SamTerminus
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  CODE_SIGNING_ALLOWED: NO
           EOF
 
           xcodegen generate
@@ -79,16 +86,36 @@ workflows:
             -scheme SamTerminus \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             -jobs 4 \
             CODE_SIGNING_ALLOWED=NO \
+            GENERATE_INFOPLIST_FILE=YES \
             build -quiet
+
+      - name: Verify application
+        script: |
+          APP="build/Build/Products/Release-iphoneos/SamTerminus.app"
+
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+
+          /usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" "$APP/Info.plist"
 
       - name: Package IPA
         script: |
           mkdir -p Payload
+
           cp -R build/Build/Products/Release-iphoneos/SamTerminus.app Payload/
+
           zip -qr -0 SamTerminus.ipa Payload
+
+          test -f SamTerminus.ipa
+
+      - name: Upload IPA
+        script: |
+          echo "SamTerminus IPA successfully packaged"
 
     artifacts:
       - SamTerminus.ipa
